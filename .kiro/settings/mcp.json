@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "TicketingServer": {
+      "command": "E:/autonomous-support-desk/venv/Scripts/python.exe",
+      "args": [
+        "E:/autonomous-support-desk/src/mcp/mcp_ticketing_server.py"
+      ],
+      "env": {
+        "PYTHONPATH": "E:/autonomous-support-desk"
+      },
+      "disabled": false,
+      "autoApprove": ["create_ticket", "update_ticket_status", "get_ticket"]
+    }
+  }
+}
