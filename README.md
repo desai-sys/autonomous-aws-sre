@@ -6,6 +6,8 @@ An agentic AI-powered platform that autonomously resolves AWS infrastructure ale
 
 ## Architecture Overview
 
+Detailed AWS diagrams (full architecture + per-flow diagrams): `AWS_ARCHITECTURE_DIAGRAMS.md`.
+
 ```
 Operator
     │
@@ -157,15 +159,11 @@ Future RAG queries now return these human-resolved solutions.
 │       ├── dynamo_service.py       # DynamoDB CRUD for CloudOpsTickets
 │       └── rag_service.py          # Bedrock Knowledge Base retrieval
 │
-└── deployment/
-    └── deploy_agentcore.md         # AgentCore deployment guide
 ```
 
 ---
 
 ## Quick Start
-
-See `IMPLEMENTATION_GUIDE.md` for the full from-scratch setup. Summary:
 
 ```bash
 # 1. Install dependencies
