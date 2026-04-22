@@ -6,28 +6,119 @@ An agentic AI-powered platform that autonomously resolves AWS infrastructure ale
 
 ## Architecture Overview
 
-```
-Operator
-    │
-    ▼
-Streamlit Command Center (app.py)
-    │
-    ▼
-Master Orchestrator (Claude 3.5 Haiku — intent classification)
-    │
-    ├── ALERT ──► ActionAgent ──► AgentCore Runtime
-    │                                  │
-    │                            25 SRE Tools (Strands)
-    │                            EC2, Lambda, S3, RDS, ASG,
-    │                            EBS, ALB, WAF, DMS, IAM,
-    │                            SageMaker, Bedrock, OpenSearch
-    │
-    └── KNOWLEDGE ──► RAG Service ──► Bedrock Knowledge Base
-                                      (historical resolutions)
-                                      confidence ≥ 0.6
+### 1) End-to-End AWS Architecture (Single Diagram)
+
+```mermaid
+flowchart TD
+    U[👤 Operator] --> UI[🖥️ Streamlit Command Center
+app.py on App Runner]
+    UI --> ORCH[🧠 Master Orchestrator
+Claude 3.5 Haiku on Amazon Bedrock]
+
+    ORCH -->|ALERT| AA[🤖 ActionAgent Client
+src/agents/action_agent.py]
+    AA --> ACR[⚙️ Bedrock AgentCore Runtime
+25 Tool Autonomous SRE Agent]
+    ACR --> TOOLS[🧰 AWS Tool Layer
+EC2 • Lambda • S3 • RDS • ASG
+EBS • ALB • WAF • DMS • IAM
+SageMaker • Bedrock • OpenSearch]
+
+    ORCH -->|KNOWLEDGE| RAG[🔎 RAG Service
+src/services/rag_service.py]
+    RAG --> KB[📚 Bedrock Knowledge Base]
+    KB --> OSS[(🧠 Amazon OpenSearch Serverless
+Vector Index)]
+
+    ACR -->|ESCALATE| ESC[🚨 Escalation Decision]
+    RAG -->|confidence < 0.6| ESC
+    ESC --> TKT[(🎫 Amazon DynamoDB
+CloudOpsTickets)]
+    TKT --> PORTAL[👩‍💻 SRE Resolution Portal
+sre_portal.py]
+    PORTAL --> LOOP[♻️ Learning Loop
+learning_loop.py]
+    LOOP --> S3[(🪣 Amazon S3
+resolutions/*.txt)]
+    LOOP --> INGEST[📥 Bedrock Ingestion Job]
+    S3 --> INGEST
+    INGEST --> KB
 ```
 
-Fallback chain: Action Agent → RAG → Escalate to human SRE → DynamoDB ticket
+Fallback chain: **Action Agent → RAG → Escalate to human SRE → DynamoDB ticket**.
+
+### 2) Flow A — ALERT Remediation Path
+
+```mermaid
+sequenceDiagram
+    participant Operator as 👤 Operator
+    participant UI as 🖥️ Streamlit UI
+    participant Orch as 🧠 Orchestrator (Bedrock)
+    participant Action as 🤖 ActionAgent
+    participant AgentCore as ⚙️ AgentCore Runtime
+    participant AWS as 🧰 AWS Service Tools
+
+    Operator->>UI: Submit production alert
+    UI->>Orch: prompt + chat history
+    Orch-->>UI: ALERT
+    UI->>Action: invoke_agent_runtime()
+    Action->>AgentCore: Send alert context + session id
+    AgentCore->>AWS: Diagnose + propose fix
+    AgentCore-->>UI: HITL confirmation request
+    Operator->>UI: "Yes/Proceed"
+    UI->>AgentCore: Approval token
+    AgentCore->>AWS: Execute remediation action
+    AgentCore-->>UI: Resolution summary
+```
+
+### 3) Flow B — KNOWLEDGE / RAG Lookup Path
+
+```mermaid
+sequenceDiagram
+    participant Operator as 👤 Operator
+    participant UI as 🖥️ Streamlit UI
+    participant Orch as 🧠 Orchestrator
+    participant RAG as 🔎 RAG Service
+    participant KB as 📚 Bedrock KB
+    participant OSS as 🧠 OpenSearch Serverless
+
+    Operator->>UI: Ask runbook/known issue question
+    UI->>Orch: prompt + context
+    Orch-->>UI: KNOWLEDGE
+    UI->>RAG: retrieve(query)
+    RAG->>KB: Bedrock retrieve API
+    KB->>OSS: semantic vector search
+    OSS-->>KB: top chunks + scores
+    KB-->>RAG: candidates
+    RAG-->>UI: answer if confidence >= 0.6
+```
+
+### 4) Flow C — Escalation + Ticketing Path
+
+```mermaid
+flowchart LR
+    FAIL1[⚠️ ActionAgent cannot resolve
+(ESCALATE)] --> ESC[🚨 Escalation Trigger]
+    FAIL2[⚠️ RAG confidence < 0.6] --> ESC
+    ESC --> TKT[(🎫 DynamoDB CloudOpsTickets)]
+    TKT --> P[👩‍💻 SRE Portal]
+    P --> RES[🛠️ Human resolution entered]
+    RES --> CLOSED[✅ Ticket closed]
+```
+
+### 5) Flow D — Closed-Loop Learning / KB Refresh
+
+```mermaid
+flowchart LR
+    DDB[(🎫 DynamoDB
+closed + vectorized=false)] --> LOOP[♻️ sync_closed_tickets()]
+    LOOP --> DOC[📝 Format Issue/Resolution text]
+    DOC --> S3[(🪣 Amazon S3
+resolutions/{ticket_id}.txt)]
+    S3 --> INGEST[📥 start_ingestion_job()]
+    INGEST --> KB[📚 Bedrock Knowledge Base]
+    KB --> RAG[🔎 Future RAG answers improve]
+```
 
 ---
 
